@@ -1,0 +1,18 @@
+import { randomBytes } from "crypto";
+
+export function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+}
+
+export function uniqueSuffix(): string {
+  return randomBytes(4).toString("hex");
+}
+
+export function paymentReference(): string {
+  return `xhop_${randomBytes(12).toString("hex")}`;
+}

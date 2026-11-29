@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: xhop-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: xhop
+      POSTGRES_PASSWORD: xhop
+      POSTGRES_DB: xhop
+    ports:
+      - "5432:5432"
+    volumes:
+      - xhop_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xhop -d xhop"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  xhop_pgdata:

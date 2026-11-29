@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MERCHANT_OWNER
+  MERCHANT_STAFF
+  PERSONAL
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum MerchantStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum MerchantMemberRole {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum WalletCustody {
+  CUSTODIAL
+  EXTERNAL
+}
+
+enum TrustlineStatus {
+  NOT_CREATED
+  PENDING
+  ACTIVE
+  FAILED
+}
+
+enum PaymentLinkStatus {
+  ACTIVE
+  PAID
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SETTLED
+  FAILED
+}
+
+enum PaymentMethod {
+  FREIGHTER
+  QR
+  CLASSIC
+  CARD
+  MPESA
+}
+
+enum PaymentRail {
+  SOROBAN
+  CLASSIC
+}
+
+model User {
+  id                  String           @id @default(cuid())
+  email               String           @unique
+  passwordHash        String
+  name                String
+  role                UserRole
+  status              UserStatus       @default(ACTIVE)
+  ownedMerchant       Merchant?        @relation("MerchantOwner")
+  merchantMemberships MerchantMember[]
+  createdMerchants    Merchant[]       @relation("MerchantCreatedBy")
+  wallets             Wallet[]
+  sessions            Session[]
+  paymentLinksCreated PaymentLink[]    @relation("PaymentLinkCreatedBy")
+  paymentsCreated     Payment[]        @relation("PaymentCreatedBy")
+  paymentsPaid        Payment[]        @relation("PaymentPayer")
+  contacts            Contact[]
+  auditLogs           AuditLog[]
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@index([role, status])
+}
+
+model Merchant {
+  id           String           @id @default(cuid())
+  name         String
+  slug         String           @unique
+  status       MerchantStatus   @default(PENDING)
+  ownerId      String           @unique
+  owner        User             @relation("MerchantOwner", fields: [ownerId], references: [id])
+  createdById  String?
+  createdBy    User?            @relation("MerchantCreatedBy", fields: [createdById], references: [id])
+  members      MerchantMember[]
+  wallets      Wallet[]
+  paymentLinks PaymentLink[]
+  payments     Payment[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([status])
+}
+
+model MerchantMember {
+  id         String             @id @default(cuid())
+  merchantId String
+  userId     String
+  role       MerchantMemberRole @default(STAFF)
+  merchant   Merchant           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime           @default(now())
+
+  @@unique([merchantId, userId])
+  @@index([userId])
+}
+
+model Wallet {
+  id               String          @id @default(cuid())
+  publicKey        String          @unique
+  encryptedSecret  String?
+  custody          WalletCustody
+  network          String          @default("testnet")
+  trustlineStatus  TrustlineStatus @default(NOT_CREATED)
+  onboardingError  String?
+  userId           String?
+  user             User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  merchantId       String?
+  merchant         Merchant?       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  fundedAt         DateTime?
+  trustlineAddedAt DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([merchantId])
+  @@index([userId])
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ip        String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model PaymentLink {
+  id            String            @id @default(cuid())
+  publicId      String            @unique
+  merchantId    String
+  merchant      Merchant          @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  createdById   String?
+  createdBy     User?             @relation("PaymentLinkCreatedBy", fields: [createdById], references: [id])
+  title         String?
+  description   String?
+  amountUsdc    Decimal           @db.Decimal(20, 7)
+  localCurrency String            @default("KES")
+  localRate     Decimal?          @db.Decimal(20, 7)
+  dueDate       DateTime?
+  memo          String?
+  status        PaymentLinkStatus @default(ACTIVE)
+  payments      Payment[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([merchantId, status])
+}
+
+model Payment {
+  id                 String        @id @default(cuid())
+  reference          String        @unique
+  merchantId         String?
+  merchant           Merchant?     @relation(fields: [merchantId], references: [id])
+  linkId             String?
+  link               PaymentLink?  @relation(fields: [linkId], references: [id])
+  payerId            String?
+  payer              User?         @relation("PaymentPayer", fields: [payerId], references: [id])
+  createdById        String?
+  createdBy          User?         @relation("PaymentCreatedBy", fields: [createdById], references: [id])
+  payerAddress       String?
+  destinationAddress String?
+  amountUsdc         Decimal       @db.Decimal(20, 7)
+  feeUsdc            Decimal       @default(0) @db.Decimal(20, 7)
+  netUsdc            Decimal       @db.Decimal(20, 7)
+  status             PaymentStatus @default(PENDING)
+  method             PaymentMethod @default(FREIGHTER)
+  rail               PaymentRail   @default(SOROBAN)
+  txHash             String?
+  ledger             Int?
+  sponsored          Boolean       @default(false)
+  error              String?
+  metadata           Json?
+  createdAt          DateTime      @default(now())
+  settledAt          DateTime?
+
+  @@index([merchantId, createdAt])
+  @@index([linkId])
+  @@index([payerId, createdAt])
+  @@index([status])
+}
+
+model Contact {
+  id             String   @id @default(cuid())
+  ownerId        String
+  owner          User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name           String
+  stellarAddress String
+  email          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([ownerId, stellarAddress])
+  @@index([ownerId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
