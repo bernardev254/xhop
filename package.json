@@ -14,6 +14,7 @@
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @xhop/api prisma:generate",
     "db:migrate": "pnpm --filter @xhop/api prisma:migrate",
+    "db:deploy": "pnpm --filter @xhop/api prisma:deploy",
     "db:seed": "pnpm --filter @xhop/api prisma:seed"
   },
   "devDependencies": {
